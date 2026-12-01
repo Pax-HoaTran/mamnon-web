@@ -198,7 +198,7 @@ function bracket() {
     final = ms.find((m) => m.id === "F1"),
     bronze = ms.find((m) => m.id === "B1");
   return `<h2>Vòng loại trực tiếp</h2>
-    <p class="sub">BO3 · 15 điểm/set · tối đa ${s.cap15} điểm · hai đội thua bán kết tranh hạng Ba – Tư.</p>${admin && !ms.length ? '<div class="toolbar"><button data-act="bracket">Chốt bảng & tạo tứ kết</button></div>' : ""}${
+    <p class="sub">BO3 · 15 điểm/set · tối đa ${s.cap15} điểm · Hai đội thua bán kết tranh hạng Ba – Tư.</p>${admin && !ms.length ? '<div class="toolbar"><button data-act="bracket">Chốt bảng & tạo tứ kết</button></div>' : ""}${
       final && r(final).winner
         ? `<div class="panel">
     <h3>🏆 VÔ ĐỊCH</h3>${teamHTML(r(final).winner)}<p>Á quân: ${esc(names(team(r(final).winner === final.a ? final.b : final.a)))}</p>${bronze && r(bronze).winner ? `<p>Hạng Ba: ${esc(names(team(r(bronze).winner)))}</p>` : ""}</div>`
