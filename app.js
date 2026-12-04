@@ -241,7 +241,7 @@ function bracket() {
 function players() {
   return `<h2>Danh sách vận động viên</h2>
     <p class="sub">Công bố xếp trình 16/12/2026 · Khiếu nại trong 24 giờ kể từ lúc công bố · Bốc thăm 17/12/2026.</p>
-    <div class="grid">${E.G.map(
+    <div class="grid">${E.LEVELS.map(
       (g) =>
         `<div class="panel flush">
         <div class="panelhead">
@@ -316,10 +316,13 @@ function editTeam(id) {
     `Sửa thành viên ${target.name}`,
     `<p>Chọn VĐV cùng trình để đổi chỗ giữa hai đội. Các đội giữ nguyên lịch và tỷ số đã lưu.</p>${fields.join("")}`,
     async () => {
+      const selected = target.players.map((_, index) => $(`team-member-${index}`).value);
+      if (new Set(selected).size !== target.players.length)
+        throw Error("Chọn hai VĐV khác nhau.");
       const next = copy(s);
       const roster = next.teams.find((t) => t.id === id).players;
-      for (const [index, currentId] of target.players.entries()) {
-        const selectedId = $(`team-member-${index}`).value;
+      for (const [index, selectedId] of selected.entries()) {
+        const currentId = roster[index];
         if (selectedId === currentId) continue;
         const source = next.teams.find((t) => t.players.includes(selectedId));
         if (!source || person(selectedId)?.level !== person(currentId).level)
@@ -341,7 +344,7 @@ function manage() {
     <h3>01 / Vận động viên</h3>
     <p>Nhập nhiều VĐV cùng trình, mỗi dòng một tên. Tên hiển thị sẽ được công khai.</p>
     <label>Trình độ</label>
-    <select id="level" ${locked ? "disabled" : ""}>${E.G.map((g) => `<option>${g}</option>`).join("")}</select>
+    <select id="level" ${locked ? "disabled" : ""}>${E.LEVELS.map((g) => `<option>${g}</option>`).join("")}</select>
     <label>Danh sách tên</label>
     <textarea id="bulk" placeholder="Nguyễn Văn A&#10;Trần Văn B" ${locked ? "disabled" : ""}>
     </textarea>
@@ -349,8 +352,8 @@ function manage() {
     </div>
     <div class="panel">
     <h3>02 / Ghép cặp & chia bảng</h3>
-    <p>A = D, B = C. Quy mô chốt 32 VĐV (16 đội). Chỉ vượt 32 khi BTC quyết định điều chỉnh quy mô. Mỗi bảng tối thiểu 4 đội.</p>
-    <p>${E.G.map((g) => `${g}: <b>${s.players.filter((p) => p.level === g).length}</b>`).join(" · ")}</p>
+    <p>Ghép A–C và B–B. Số VĐV trình A phải bằng trình C, số VĐV trình B phải là số chẵn. Quy mô chốt 32 VĐV (16 đội). Chỉ vượt 32 khi BTC quyết định điều chỉnh quy mô. Mỗi bảng tối thiểu 4 đội.</p>
+    <p>${E.LEVELS.map((g) => `${g}: <b>${s.players.filter((p) => p.level === g).length}</b>`).join(" · ")}</p>
     <label>Điểm tối đa set 15 (BTC xác nhận trước giải)</label>
     <select id="cap" ${locked ? "disabled" : ""}>${[17, 21, 30].map((x) => `<option ${s.cap15 === x ? "selected" : ""}>${x}</option>`).join("")}</select>
     <p>
@@ -382,7 +385,7 @@ async function load(force = false) {
     notify("Không tải được database: " + error.message);
     return;
   }
-  if (busy || data.version < version) return;
+  if (busy || (!force && $("modal").open) || data.version < version) return;
   if (force || !ready || data.version !== version) {
     s = E.upgrade(data.state);
     version = data.version;
@@ -633,8 +636,8 @@ async function act(a) {
       await save(E.fresh());
   } else if (a === "demo") {
     if (!confirm("Thay dữ liệu hiện tại bằng mẫu 32 VĐV?")) return;
-    let ps = E.G.flatMap((g) =>
-      Array.from({ length: 8 }, (_, i) => ({
+    let ps = E.LEVELS.flatMap((g) =>
+      Array.from({ length: g === "B" ? 16 : 8 }, (_, i) => ({
         id: E.id(),
         name: `VĐV ${g}${String(i + 1).padStart(2, "0")}`,
         level: g,
@@ -701,7 +704,7 @@ document.addEventListener("click", async (e) => {
         `<label>Tên</label>
           <input id="editName" required maxlength="100" value="${esc(p.name)}">
           <label>Trình</label>
-          <select id="editLevel">${E.G.map((g) => `<option ${g === p.level ? "selected" : ""}>${g}</option>`).join("")}</select>`,
+          <select id="editLevel">${E.LEVELS.map((g) => `<option ${g === p.level ? "selected" : ""}>${g}</option>`).join("")}</select>`,
         async () => {
           let next = copy(s),
             n = next.players.find((x) => x.id === p.id),

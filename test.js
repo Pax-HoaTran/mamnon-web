@@ -4,8 +4,8 @@ const assert = require("node:assert/strict"),
 for (let n = 16; n <= 32; n++) {
   let a = Math.floor(n / 2),
     b = n - a;
-  let p = E.G.flatMap((g, i) =>
-    Array.from({ length: i === 0 || i === 3 ? a : b }, (_, j) => ({
+  let p = E.LEVELS.flatMap((g) =>
+    Array.from({ length: g === "B" ? 2 * b : a }, (_, j) => ({
       id: g + j,
       name: g + j,
       level: g,
@@ -13,6 +13,8 @@ for (let n = 16; n <= 32; n++) {
   );
   let s = E.draw(p);
   assert.equal(s.teams.length, n);
+  assert.equal(s.teams.filter((t) => t.type === "A–C").length, a);
+  assert.equal(s.teams.filter((t) => t.type === "B–B").length, b);
   assert.equal(new Set(s.teams.flatMap((t) => t.players)).size, 2 * n);
   let size = E.G.map((g) => s.teams.filter((t) => t.group === g).length);
   assert.ok(Math.max(...size) - Math.min(...size) <= 1);
@@ -56,9 +58,13 @@ console.log(
   "PASS: 16–32 đội, lịch vòng tròn, tỷ số, tứ kết → chung kết và hạng ba.",
 );
 // Kiểm tra bỏ giải, khôi phục, xử thua và dữ liệu từ phiên bản cũ.
-let ps = E.G.flatMap((g) =>
-  Array.from({ length: 8 }, (_, i) => ({ id: g + i, name: g + i, level: g })),
+let ps = E.LEVELS.flatMap((g) =>
+  Array.from({ length: g === "B" ? 16 : 8 }, (_, i) => ({
+    id: g + i, name: g + i, level: g,
+  })),
 );
+assert.throws(() => E.draw(ps.filter((p) => p.id !== "A0")), /trình A/);
+assert.throws(() => E.draw(ps.filter((p) => p.id !== "B0")), /số chẵn/);
 let s = E.draw(ps);
 let t = s.teams[0];
 for (let m of s.matches) m.sets = [[21, 10]];
@@ -79,8 +85,8 @@ m1.forfeit = m1.a;
 assert.equal(E.result(m1).winner, m1.b);
 assert.equal(E.rank(s, m1.group).complete, true);
 let legacy = {
-  players: [],
-  teams: [],
+  players: [{ id: "old-d", level: "D" }],
+  teams: [{ type: "A–D", players: ["old-a", "old-d"] }],
   matches: [
     {
       id: "S1",
@@ -116,6 +122,9 @@ let legacy = {
   cap15: 17,
 };
 E.upgrade(legacy);
+assert.equal(legacy.players[0].level, "C");
+assert.equal(legacy.teams[0].type, "A–C");
+assert.deepEqual(legacy.teams[0].players, ["old-a", "old-d"]);
 assert.equal(legacy.matches.find((m) => m.id === "B1").a, "b");
 assert.equal(legacy.matches.find((m) => m.id === "B1").b, "d");
 assert.equal(legacy.matches.find((m) => m.id === "F1").sets.length, 2);

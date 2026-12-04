@@ -1,5 +1,6 @@
 (function (root) {
   const G = ["A", "B", "C", "D"];
+  const LEVELS = ["A", "B", "C"];
   const id = () =>
     globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2);
   const fresh = () => ({
@@ -18,31 +19,35 @@
     }
     return a;
   }
-  // Xáo trộn từng trình, ghép A–D và B–C, rồi chia đều các cặp vào bốn bảng.
+  // Xáo trộn từng trình, ghép A–C và B–B, rồi chia đều các cặp vào bốn bảng.
   function draw(players, cap15 = 17) {
+    if (players.some((p) => !LEVELS.includes(p.level)))
+      throw Error("Chỉ hỗ trợ trình A, B và C.");
     let p = Object.fromEntries(
-      G.map((g) => [g, shuffle(players.filter((x) => x.level === g))]),
+      LEVELS.map((level) => [level, shuffle(players.filter((x) => x.level === level))]),
     );
-    if (p.A.length !== p.D.length || p.B.length !== p.C.length)
-      throw Error("Số VĐV A phải bằng D, B phải bằng C.");
-    let n = p.A.length + p.B.length;
+    if (p.A.length !== p.C.length)
+      throw Error("Số VĐV trình A phải bằng số VĐV trình C.");
+    if (p.B.length % 2)
+      throw Error("Số VĐV trình B phải là số chẵn.");
+    let n = p.A.length + p.B.length / 2;
     if (n < 16 || n > 32) throw Error("Cần 16–32 đội.");
     let teams = [],
       k = 0;
-    for (const [a, b] of [
-      ["A", "D"],
-      ["B", "C"],
-    ])
-      for (let i = 0; i < p[a].length; i++)
-        teams.push({
-          id: id(),
-          name: "Đội " + String(++k).padStart(2, "0"),
-          players: [p[a][i].id, p[b][i].id],
-          type: a + "–" + b,
-        });
+    const addTeam = (a, b) => {
+      teams.push({
+        id: id(),
+        name: "Đội " + String(++k).padStart(2, "0"),
+        players: [a.id, b.id],
+        type: a.level + "–" + b.level,
+      });
+    };
+    p.A.forEach((player, i) => addTeam(player, p.C[i]));
+    for (let i = 0; i < p.B.length; i += 2)
+      addTeam(p.B[i], p.B[i + 1]);
     let arranged = [
-      ...shuffle(teams.filter((t) => t.type === "A–D")),
-      ...shuffle(teams.filter((t) => t.type === "B–C")),
+      ...shuffle(teams.filter((t) => t.type === "A–C")),
+      ...shuffle(teams.filter((t) => t.type === "B–B")),
     ];
     let order = shuffle(G);
     arranged.forEach((t, i) => (t.group = order[i % 4]));
@@ -290,6 +295,10 @@
   }
   // Bổ sung trường và trận mới cho dữ liệu đã lưu từ phiên bản trước.
   function upgrade(s) {
+    for (const player of s.players)
+      if (player.level === "D") player.level = "C";
+    for (const team of s.teams)
+      if (team.type === "A–D") team.type = "A–C";
     if (!Array.isArray(s.withdrawn)) s.withdrawn = [];
     if (
       s.matches.some((m) => m.id === "F1") &&
@@ -302,6 +311,7 @@
   }
   root.Engine = {
     G,
+    LEVELS,
     id,
     fresh,
     shuffle,
