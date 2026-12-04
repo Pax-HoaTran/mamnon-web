@@ -288,7 +288,7 @@ function teams() {
               (t) =>
                 `<tr>
                 <td>${teamHTML(t.id)}</td>
-                <td><span class="tag">${t.type}</span>${(s.withdrawn || []).includes(t.id) ? '<span class="tag">Bỏ giải</span>' : ""}${admin && !s.matches.some((m) => m.stage !== "group") ? ` <button class="outline" data-withdraw="${t.id}">${(s.withdrawn || []).includes(t.id) ? "Khôi phục" : "Bỏ giải"}</button>` : ""}</td>
+                <td><span class="tag">${t.type}</span>${(s.withdrawn || []).includes(t.id) ? '<span class="tag">Bỏ giải</span>' : ""}${admin ? ` <button class="outline" data-edit-team="${esc(t.id)}">Sửa thành viên</button>` : ""}${admin && !s.matches.some((m) => m.stage !== "group") ? ` <button class="outline" data-withdraw="${t.id}">${(s.withdrawn || []).includes(t.id) ? "Khôi phục" : "Bỏ giải"}</button>` : ""}</td>
                 </tr>`,
             )
             .join("") || '<tr><td class="empty">Chưa có đội</td></tr>'
@@ -296,6 +296,41 @@ function teams() {
         </table>
         </div>`,
     ).join("")}</div>`;
+}
+function editTeam(id) {
+  const target = team(id);
+  const fields = target.players.map((currentId, index) => {
+    const level = person(currentId).level;
+    const options = s.teams.flatMap((source) =>
+      source.players
+        .map(person)
+        .filter((p) => p?.level === level)
+        .map((p) =>
+          `<option value="${esc(p.id)}" ${p.id === currentId ? "selected" : ""}>${esc(p.name)} · ${esc(source.name)} · Bảng ${esc(source.group)}</option>`,
+        ),
+    );
+    return `<label for="team-member-${index}">VĐV trình ${esc(level)}</label>
+      <select id="team-member-${index}">${options.join("")}</select>`;
+  });
+  modal(
+    `Sửa thành viên ${target.name}`,
+    `<p>Chọn VĐV cùng trình để đổi chỗ giữa hai đội. Các đội giữ nguyên lịch và tỷ số đã lưu.</p>${fields.join("")}`,
+    async () => {
+      const next = copy(s);
+      const roster = next.teams.find((t) => t.id === id).players;
+      for (const [index, currentId] of target.players.entries()) {
+        const selectedId = $(`team-member-${index}`).value;
+        if (selectedId === currentId) continue;
+        const source = next.teams.find((t) => t.players.includes(selectedId));
+        if (!source || person(selectedId)?.level !== person(currentId).level)
+          throw Error("VĐV được chọn phải cùng trình.");
+        source.players[source.players.indexOf(selectedId)] = currentId;
+        roster[index] = selectedId;
+      }
+      if (roster.some((playerId, index) => playerId !== target.players[index]))
+        await save(next);
+    },
+  );
 }
 function manage() {
   let locked = !!s.teams.length;
@@ -635,11 +670,11 @@ document.addEventListener("click", async (e) => {
       render();
       return;
     }
-    if (b.dataset.act === "print-rules") {
-      window.print();
+    if (!admin || !ready) return;
+    if (b.dataset.editTeam) {
+      editTeam(b.dataset.editTeam);
       return;
     }
-    if (!admin || !ready) return;
     if (b.dataset.withdraw) {
       let undo = (s.withdrawn || []).includes(b.dataset.withdraw);
       if (
