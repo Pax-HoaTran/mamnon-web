@@ -1,20 +1,22 @@
 const assert = require("node:assert/strict"),
   E = require("./engine");
+function roster(n) {
+  const players = Array.from({ length: 2 * n }, (_, i) => ({
+    id: "p" + i, name: "VĐV " + i,
+  }));
+  const entries = Array.from({ length: n }, (_, i) => ({
+    id: "t" + i, players: [players[2 * i].id, players[2 * i + 1].id],
+  }));
+  return { players, entries };
+}
 // Kiểm tra lịch và nhánh đấu với mọi quy mô mà engine hỗ trợ.
 for (let n = 16; n <= 32; n++) {
-  let a = Math.floor(n / 2),
-    b = n - a;
-  let p = E.LEVELS.flatMap((g) =>
-    Array.from({ length: g === "B" ? 2 * b : a }, (_, j) => ({
-      id: g + j,
-      name: g + j,
-      level: g,
-    })),
-  );
-  let s = E.draw(p);
+  const { players, entries } = roster(n);
+  let s = E.draw(players, entries, 1234);
   assert.equal(s.teams.length, n);
-  assert.equal(s.teams.filter((t) => t.type === "A–C").length, a);
-  assert.equal(s.teams.filter((t) => t.type === "B–B").length, b);
+  assert.deepEqual(s.teams.map(({ id, players }) => ({ id, players })), entries);
+  assert.deepEqual(s, E.draw(players, entries, 1234));
+  assert.equal(E.verifyDraw(s), true);
   assert.equal(new Set(s.teams.flatMap((t) => t.players)).size, 2 * n);
   let size = E.G.map((g) => s.teams.filter((t) => t.group === g).length);
   assert.ok(Math.max(...size) - Math.min(...size) <= 1);
@@ -58,17 +60,22 @@ console.log(
   "PASS: 16–32 đội, lịch vòng tròn, tỷ số, tứ kết → chung kết và hạng ba.",
 );
 // Kiểm tra bỏ giải, khôi phục, xử thua và dữ liệu từ phiên bản cũ.
-let ps = E.LEVELS.flatMap((g) =>
-  Array.from({ length: g === "B" ? 16 : 8 }, (_, i) => ({
-    id: g + i, name: g + i, level: g,
-  })),
-);
-assert.throws(() => E.draw(ps.filter((p) => p.id !== "A0")), /trình A/);
-assert.throws(() => E.draw(ps.filter((p) => p.id !== "B0")), /số chẵn/);
-let s = E.draw(ps);
+const { players, entries } = roster(16);
+assert.throws(() => E.draw(players, entries.slice(1), 0), /16–32/);
+assert.throws(() => E.draw(players.slice(1), entries, 0), /chỉ được đăng ký một lần/);
+assert.throws(() => E.draw(players, entries, -1), /Mã bốc thăm/);
+let s = E.draw(players, entries, 0);
+assert.notDeepEqual(s.teams, E.draw(players, entries, 1).teams);
+const changed = JSON.parse(JSON.stringify(s));
+changed.matches[0].round++;
+assert.equal(E.verifyDraw(changed), false);
+changed.matches[0].round--;
+changed.teams[0].group = "Z";
+assert.equal(E.verifyDraw(changed), false);
 let t = s.teams[0];
 for (let m of s.matches) m.sets = [[21, 10]];
 E.withdraw(s, t.id);
+assert.equal(E.verifyDraw(s), true);
 assert.equal(E.rank(s, t.group).rows.length, 3);
 assert.equal(
   E.rank(s, t.group).rows.every((r) => r.p === 2),

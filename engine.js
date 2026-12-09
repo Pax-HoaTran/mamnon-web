@@ -1,60 +1,64 @@
 (function (root) {
   const G = ["A", "B", "C", "D"];
-  const LEVELS = ["A", "B", "C"];
+  const DRAW_METHOD = "mulberry32-fisher-yates-round-robin-v1";
   const id = () =>
     globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2);
   const fresh = () => ({
     players: [],
+    entries: [],
     teams: [],
     matches: [],
     cap15: 17,
     drawAt: null,
     withdrawn: [],
   });
-  function shuffle(a) {
+  function shuffle(a, pick = (size) => Math.floor(Math.random() * size)) {
     a = [...a];
     for (let i = a.length - 1; i > 0; i--) {
-      let j = Math.floor(Math.random() * (i + 1));
+      let j = pick(i + 1);
       [a[i], a[j]] = [a[j], a[i]];
     }
     return a;
   }
-  // Xáo trộn từng trình, ghép A–C và B–B, rồi chia đều các cặp vào bốn bảng.
-  function draw(players, cap15 = 17) {
-    if (players.some((p) => !LEVELS.includes(p.level)))
-      throw Error("Chỉ hỗ trợ trình A, B và C.");
-    let p = Object.fromEntries(
-      LEVELS.map((level) => [level, shuffle(players.filter((x) => x.level === level))]),
-    );
-    if (p.A.length !== p.C.length)
-      throw Error("Số VĐV trình A phải bằng số VĐV trình C.");
-    if (p.B.length % 2)
-      throw Error("Số VĐV trình B phải là số chẵn.");
-    let n = p.A.length + p.B.length / 2;
-    if (n < 16 || n > 32) throw Error("Cần 16–32 đội.");
-    let teams = [],
-      k = 0;
-    const addTeam = (a, b) => {
-      teams.push({
-        id: id(),
-        name: "Đội " + String(++k).padStart(2, "0"),
-        players: [a.id, b.id],
-        type: a.level + "–" + b.level,
-      });
+  function validateRoster(players, entries) {
+    if (entries.length < 16 || entries.length > 32) throw Error("Cần 16–32 đội.");
+    const members = entries.flatMap((entry) => entry.players);
+    const ids = new Set(members);
+    if (entries.some((entry) => entry.players.length !== 2) ||
+        new Set(entries.map((entry) => entry.id)).size !== entries.length ||
+        ids.size !== members.length || players.length !== members.length ||
+        new Set(players.map((player) => player.id)).size !== players.length ||
+        players.some((player) => !ids.has(player.id)))
+      throw Error("Mỗi cặp cần hai VĐV và mỗi VĐV chỉ được đăng ký một lần.");
+  }
+  function draw(players, entries, seed, cap15 = 17) {
+    validateRoster(players, entries);
+    if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
+      throw Error("Mã bốc thăm phải là số nguyên từ 0 đến 4.294.967.295.");
+    let state = seed;
+    const pick = (size) => {
+      const limit = 2 ** 32 - (2 ** 32 % size);
+      let value;
+      do {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+        mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+        value = (mixed ^ (mixed >>> 14)) >>> 0;
+      } while (value >= limit);
+      return value % size;
     };
-    p.A.forEach((player, i) => addTeam(player, p.C[i]));
-    for (let i = 0; i < p.B.length; i += 2)
-      addTeam(p.B[i], p.B[i + 1]);
-    let arranged = [
-      ...shuffle(teams.filter((t) => t.type === "A–C")),
-      ...shuffle(teams.filter((t) => t.type === "B–B")),
-    ];
-    let order = shuffle(G);
+    const teams = entries.map((entry, index) => ({
+      id: entry.id,
+      players: [...entry.players],
+      name: "Đội " + String(index + 1).padStart(2, "0"),
+    }));
+    const arranged = shuffle(teams, pick);
+    const order = shuffle(G, pick);
     arranged.forEach((t, i) => (t.group = order[i % 4]));
     let matches = [];
     // Giữ đội đầu cố định và xoay các đội còn lại để mỗi cặp gặp nhau một lần.
     for (const g of G) {
-      let list = shuffle(teams.filter((t) => t.group === g));
+      let list = shuffle(teams.filter((t) => t.group === g), pick);
       if (list.length % 2) list.push(null);
       for (let r = 0; r < list.length - 1; r++) {
         for (let i = 0; i < list.length / 2; i++) {
@@ -62,7 +66,7 @@
             b = list[list.length - 1 - i];
           if (a && b)
             matches.push({
-              id: id(),
+              id: `G${g}-${r + 1}-${i + 1}`,
               stage: "group",
               group: g,
               round: r + 1,
@@ -74,7 +78,20 @@
         list.splice(1, 0, list.pop());
       }
     }
-    return { players, teams, matches, cap15, drawAt: new Date().toISOString() };
+    return { ...fresh(), players, entries, teams, matches, cap15, seed, drawMethod: DRAW_METHOD };
+  }
+  function verifyDraw(s) {
+    if (s.drawMethod !== DRAW_METHOD) return false;
+    try {
+      const replay = draw(s.players, s.entries, s.seed, s.cap15);
+      const groups = (teams) => teams.map((t) => [t.id, t.group, t.players]);
+      const schedule = (matches) => matches.filter((m) => m.stage === "group")
+        .map((m) => [m.id, m.group, m.round, m.a, m.b]);
+      return JSON.stringify(groups(replay.teams)) === JSON.stringify(groups(s.teams)) &&
+        JSON.stringify(schedule(replay.matches)) === JSON.stringify(schedule(s.matches));
+    } catch {
+      return false;
+    }
   }
   // Kiểm tra luật từng set và xác định đội thắng. Xử thua không cộng điểm cầu.
   function result(m, cap15 = 17) {
@@ -295,6 +312,7 @@
   }
   // Bổ sung trường và trận mới cho dữ liệu đã lưu từ phiên bản trước.
   function upgrade(s) {
+    if (!Array.isArray(s.entries)) s.entries = [];
     for (const player of s.players)
       if (player.level === "D") player.level = "C";
     for (const team of s.teams)
@@ -311,11 +329,12 @@
   }
   root.Engine = {
     G,
-    LEVELS,
     id,
     fresh,
     shuffle,
     draw,
+    validateRoster,
+    verifyDraw,
     result,
     rank,
     bracket,

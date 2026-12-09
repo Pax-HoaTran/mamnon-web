@@ -40,7 +40,7 @@ const names = (t) =>
     : "Chờ xác định";
 function teamHTML(id) {
   let t = team(id);
-  return `<div class="team">${esc(t ? names(t) : "Chờ xác định")}${t ? `<small>${esc(t.name)} · ${esc(t.type)}</small>` : ""}</div>`;
+  return `<div class="team">${esc(t ? names(t) : "Chờ xác định")}${t ? `<small>${esc(t.name)}</small>` : ""}</div>`;
 }
 function r(m) {
   return E.result(m, s.cap15);
@@ -52,7 +52,7 @@ function render() {
   let finals = s.matches.find((m) => m.id === "F1");
   $("heroStats").innerHTML = [
     [s.players.length, "VĐV"],
-    [s.teams.length, "Đội"],
+    [s.teams.length || s.entries.length, "Đội"],
     [`${done}/${active.length}`, "Trận đã đấu"],
     [
       finals && r(finals).winner
@@ -83,7 +83,7 @@ function render() {
     ["standings", "Bảng xếp hạng"],
     ["matches", "Lịch & kết quả"],
     ["bracket", "Vòng loại trực tiếp"],
-    ["players", "Vận động viên"],
+    ["players", "Cặp vận động viên"],
     ["teams", "Danh sách đội"],
     ["rules", "Điều lệ giải"],
     ...(admin ? [["admin", "Quản lý giải"]] : []),
@@ -239,41 +239,40 @@ function bracket() {
     }`;
 }
 function players() {
-  return `<h2>Danh sách vận động viên</h2>
-    <p class="sub">Công bố xếp trình 16/12/2026 · Khiếu nại trong 24 giờ kể từ lúc công bố · Bốc thăm 17/12/2026.</p>
-    <div class="grid">${E.LEVELS.map(
-      (g) =>
-        `<div class="panel flush">
-        <div class="panelhead">
-        <h3>TRÌNH ${g}</h3><span class="tag">${s.players.filter((p) => p.level === g).length} VĐV</span>
-        </div>
-        <div class="scroll">
-        <table>
-        <tbody>${
-          s.players
-            .filter((p) => p.level === g)
-            .map(
-              (p, i) =>
-                `<tr>
-                <td>${i + 1}</td>
-                <td>${esc(p.name)}</td>${
-                  admin && !s.teams.length
-                    ? `<td>
-                <button class="outline" data-edit="${p.id}">Sửa</button> <button class="danger" data-remove="${p.id}">Xóa</button>
-                </td>`
-                    : ""
-                }</tr>`,
-            )
-            .join("") || '<tr><td class="empty">Chưa có VĐV</td></tr>'
-        }</tbody>
-        </table>
-        </div>
-        </div>`,
-    ).join("")}</div>`;
+  const roster = s.teams.length ? s.teams : s.entries;
+  const editable = admin && !s.teams.length && !s.rosterLockedAt;
+  const paired = new Set(roster.flatMap((entry) => entry.players));
+  return `<h2>Danh sách cặp vận động viên</h2>
+    <div class="panel scroll"><table><thead><tr><th>Đội</th><th>Vận động viên</th>${editable ? "<th>Thao tác</th>" : ""}</tr></thead>
+    <tbody>${roster.map((entry, i) => `<tr>
+      <td>${esc(entry.name || ("Đội " + String(i + 1).padStart(2, "0")))}</td>
+      <td>${esc(names(entry))}</td>
+      ${editable ? `<td><button class="outline" data-edit-entry="${esc(entry.id)}">Sửa</button>
+        <button class="danger" data-remove-entry="${esc(entry.id)}">Xóa</button></td>` : ""}
+    </tr>`).join("") || '<tr><td colspan="3" class="empty">Chưa có cặp đăng ký</td></tr>'}</tbody>
+    </table></div>
+    ${s.players.some((p) => !paired.has(p.id)) ? `<div class="panel">
+      <h3>VĐV chưa có cặp</h3>
+      <ul>${s.players.filter((p) => !paired.has(p.id)).map((p) => `<li>${esc(p.name)}
+        ${editable ? `<button class="outline" data-remove-unpaired="${esc(p.id)}">Xóa</button>` : ""}</li>`).join("")}</ul>
+    </div>` : ""}`;
+}
+function drawAudit() {
+  if (!s.rosterLockedAt) return "";
+  return `<div class="panel">
+    <h3>Biên bản bốc thăm</h3>
+    <p>Chốt ${s.entries.length} cặp lúc ${esc(new Date(s.rosterLockedAt).toLocaleString("vi-VN"))}. Đội được đánh số theo thứ tự trong danh sách cặp.</p>
+    ${s.drawAt ? `<p>Mã bốc thăm: <b>${esc(s.seed)}</b>. Nguồn mã: ${esc(s.seedSource)}.</p>
+      <p>Thuật toán: <code>${esc(s.drawMethod)}</code>. Cùng danh sách và mã sẽ tạo lại đúng bảng, lượt và cặp đấu vòng bảng.</p>
+      <button class="outline" data-act="verify-draw">Kiểm chứng kết quả</button>`
+      : '<p>Danh sách đã chốt. BTC sẽ nhập mã được chọn công khai trong buổi bốc thăm.</p>'}
+    <button class="outline" data-act="export-audit">Tải biên bản JSON</button>
+  </div>`;
 }
 function teams() {
   return `<h2>Danh sách đội</h2>
     <p class="sub">${s.drawAt ? "Bốc thăm: " + esc(new Date(s.drawAt).toLocaleString("vi-VN")) : "Chưa bốc thăm"}</p>
+    ${drawAudit()}
     <div class="grid">${E.G.map(
       (g) =>
         `<div class="panel flush">
@@ -288,7 +287,7 @@ function teams() {
               (t) =>
                 `<tr>
                 <td>${teamHTML(t.id)}</td>
-                <td><span class="tag">${t.type}</span>${(s.withdrawn || []).includes(t.id) ? '<span class="tag">Bỏ giải</span>' : ""}${admin ? ` <button class="outline" data-edit-team="${esc(t.id)}">Sửa thành viên</button>` : ""}${admin && !s.matches.some((m) => m.stage !== "group") ? ` <button class="outline" data-withdraw="${t.id}">${(s.withdrawn || []).includes(t.id) ? "Khôi phục" : "Bỏ giải"}</button>` : ""}</td>
+                <td>${(s.withdrawn || []).includes(t.id) ? '<span class="tag">Bỏ giải</span>' : ""}${admin && !s.matches.some((m) => m.stage !== "group") ? ` <button class="outline" data-withdraw="${t.id}">${(s.withdrawn || []).includes(t.id) ? "Khôi phục" : "Bỏ giải"}</button>` : ""}</td>
                 </tr>`,
             )
             .join("") || '<tr><td class="empty">Chưa có đội</td></tr>'
@@ -297,43 +296,30 @@ function teams() {
         </div>`,
     ).join("")}</div>`;
 }
-function editTeam(id) {
-  const target = team(id);
-  const fields = target.players.map((currentId, index) => {
-    const level = person(currentId).level;
-    const options = s.teams.flatMap((source) =>
-      source.players
-        .map(person)
-        .filter((p) => p?.level === level)
-        .map((p) =>
-          `<option value="${esc(p.id)}" ${p.id === currentId ? "selected" : ""}>${esc(p.name)} · ${esc(source.name)} · Bảng ${esc(source.group)}</option>`,
-        ),
-    );
-    return `<label for="team-member-${index}">VĐV trình ${esc(level)}</label>
-      <select id="team-member-${index}">${options.join("")}</select>`;
+function setEntry(next, names, entry) {
+  if (names.length !== 2 || names.some((name) => !name || name.length > 100))
+    throw Error("Nhập đúng hai tên, mỗi tên tối đa 100 ký tự.");
+  const nameKey = (name) => name.normalize("NFC").toLocaleLowerCase("vi");
+  if (nameKey(names[0]) === nameKey(names[1]))
+    throw Error("Hai VĐV phải có tên khác nhau. Thêm biệt danh nếu trùng tên.");
+  const assigned = new Set(next.entries.filter((x) => x.id !== entry?.id).flatMap((x) => x.players));
+  const ids = names.map((name) => {
+    const existing = next.players.find((p) => nameKey(p.name) === nameKey(name));
+    if (existing && assigned.has(existing.id)) throw Error("VĐV đã có cặp: " + name);
+    if (existing) {
+      existing.name = name;
+      return existing.id;
+    }
+    const id = E.id();
+    next.players.push({ id, name });
+    return id;
   });
-  modal(
-    `Sửa thành viên ${target.name}`,
-    `<p>Chọn VĐV cùng trình để đổi chỗ giữa hai đội. Các đội giữ nguyên lịch và tỷ số đã lưu.</p>${fields.join("")}`,
-    async () => {
-      const selected = target.players.map((_, index) => $(`team-member-${index}`).value);
-      if (new Set(selected).size !== target.players.length)
-        throw Error("Chọn hai VĐV khác nhau.");
-      const next = copy(s);
-      const roster = next.teams.find((t) => t.id === id).players;
-      for (const [index, selectedId] of selected.entries()) {
-        const currentId = roster[index];
-        if (selectedId === currentId) continue;
-        const source = next.teams.find((t) => t.players.includes(selectedId));
-        if (!source || person(selectedId)?.level !== person(currentId).level)
-          throw Error("VĐV được chọn phải cùng trình.");
-        source.players[source.players.indexOf(selectedId)] = currentId;
-        roster[index] = selectedId;
-      }
-      if (roster.some((playerId, index) => playerId !== target.players[index]))
-        await save(next);
-    },
-  );
+  if (entry) {
+    next.players = next.players.filter((p) => !entry.players.includes(p.id) || ids.includes(p.id));
+    entry.players = ids;
+  } else {
+    next.entries.push({ id: E.id(), players: ids });
+  }
 }
 function manage() {
   let locked = !!s.teams.length;
@@ -341,24 +327,27 @@ function manage() {
     <p class="sub">${cloud ? "Các thay đổi được lưu trên Supabase và tự cập nhật tới người xem." : "Chế độ demo độc lập: dữ liệu chỉ lưu trên thiết bị này."}</p>
     <div class="grid">
     <div class="panel">
-    <h3>01 / Vận động viên</h3>
-    <p>Nhập nhiều VĐV cùng trình, mỗi dòng một tên. Tên hiển thị sẽ được công khai.</p>
-    <label>Trình độ</label>
-    <select id="level" ${locked ? "disabled" : ""}>${E.LEVELS.map((g) => `<option>${g}</option>`).join("")}</select>
-    <label>Danh sách tên</label>
-    <textarea id="bulk" placeholder="Nguyễn Văn A&#10;Trần Văn B" ${locked ? "disabled" : ""}>
-    </textarea>
-    <button data-act="add" ${locked ? "disabled" : ""}>Thêm VĐV</button>
+    <h3>Đăng ký cặp vận động viên</h3>
+    <p>Mỗi dòng một cặp, phân cách hai tên bằng dấu /. Tên hiển thị được công khai.</p>
+    <label for="bulk">Danh sách cặp</label>
+    <textarea id="bulk" placeholder="Nguyễn Văn A / Trần Văn B&#10;Lê Văn C / Phạm Văn D" ${locked || s.rosterLockedAt ? "disabled" : ""}></textarea>
+    <button data-act="add" ${locked || s.rosterLockedAt ? "disabled" : ""}>Thêm cặp</button>
     </div>
     <div class="panel">
-    <h3>02 / Ghép cặp & chia bảng</h3>
-    <p>Ghép A–C và B–B. Số VĐV trình A phải bằng trình C, số VĐV trình B phải là số chẵn. Quy mô chốt 32 VĐV (16 đội). Chỉ vượt 32 khi BTC quyết định điều chỉnh quy mô. Mỗi bảng tối thiểu 4 đội.</p>
-    <p>${E.LEVELS.map((g) => `${g}: <b>${s.players.filter((p) => p.level === g).length}</b>`).join(" · ")}</p>
-    <label>Điểm tối đa set 15 (BTC xác nhận trước giải)</label>
-    <select id="cap" ${locked ? "disabled" : ""}>${[17, 21, 30].map((x) => `<option ${s.cap15 === x ? "selected" : ""}>${x}</option>`).join("")}</select>
-    <p>
-    <button data-act="draw" ${locked ? "disabled" : ""}>Bốc thăm & tạo lịch</button>
-    </p>${locked ? '<button class="danger" data-act="undraw">Hủy kết quả bốc thăm & toàn bộ điểm</button>' : ""}</div>
+    <h3>Bốc thăm bảng và lịch vòng bảng</h3>
+    <p>Đã đăng ký <b>${s.entries.length || s.teams.length}</b> cặp. Cần ít nhất 16 cặp. Bốn bảng chênh nhau tối đa một đội.</p>
+    ${locked ? '<button class="danger" data-act="undraw">Hủy bốc thăm và toàn bộ tỷ số</button>'
+      : s.rosterLockedAt ? `<p>Công bố danh sách đã chốt rồi nhờ người chứng kiến chọn mã ngẫu nhiên trực tiếp. Ghi nguồn mã vào biên bản.</p>
+        <label for="seed">Mã bốc thăm (0–4.294.967.295)</label>
+        <input id="seed" inputmode="numeric" maxlength="10">
+        <label for="seedSource">Nguồn mã bốc thăm</label>
+        <input id="seedSource" maxlength="200" placeholder="Ví dụ: số do đại diện VĐV quay trực tiếp">
+        <label for="cap">Điểm tối đa set 15 (BTC xác nhận trước giải)</label>
+        <select id="cap">${[17, 21, 30].map((x) => `<option ${s.cap15 === x ? "selected" : ""}>${x}</option>`).join("")}</select>
+        <p><button data-act="draw">Bốc thăm & tạo lịch</button></p>
+        <button class="outline" data-act="unlock-roster">Mở lại danh sách</button>`
+      : '<button data-act="lock-roster">Chốt danh sách công khai</button>'}
+    </div>
     <div class="panel">
     <h3>03 / Vòng loại trực tiếp</h3>
     <p>Chốt bảng sau khi nhập đủ điểm. Nếu còn đồng hạng, hệ thống yêu cầu xác nhận bốc thăm.</p>
@@ -553,43 +542,44 @@ function editScore(id) {
 async function act(a) {
   let next = copy(s);
   if (a === "add") {
-    let ns = $("bulk")
-      .value.split("\n")
-      .map((x) => x.trim())
-      .filter(Boolean);
-    if (!ns.length) throw Error("Chưa nhập tên.");
-    for (let name of ns) {
-      if (name.length > 100) throw Error("Tên quá dài.");
-      if (
-        next.players.some(
-          (p) =>
-            p.name.toLocaleLowerCase("vi") === name.toLocaleLowerCase("vi"),
-        )
-      )
-        throw Error("Trùng tên: " + name + " (thêm biệt danh để phân biệt).");
-      next.players.push({ id: E.id(), name, level: $("level").value });
-    }
+    if (s.teams.length || s.rosterLockedAt) return;
+    const rows = $("bulk").value.split("\n").map((row) => row.trim()).filter(Boolean);
+    if (!rows.length) throw Error("Chưa nhập cặp vận động viên.");
+    rows.forEach((row, index) => {
+      try {
+        setEntry(next, row.split("/").map((name) => name.trim()));
+      } catch (error) {
+        throw Error("Dòng " + (index + 1) + ": " + error.message);
+      }
+    });
+    await save(next);
+  } else if (a === "lock-roster") {
+    if (s.teams.length || s.rosterLockedAt) return;
+    E.validateRoster(s.players, s.entries);
+    if (s.entries.length > 16 && !confirm("Vượt 16 đội. BTC đã phê duyệt điều chỉnh quy mô?"))
+      return;
+    next.rosterLockedAt = new Date().toISOString();
+    await save(next);
+  } else if (a === "unlock-roster") {
+    if (s.teams.length || !confirm("Mở lại danh sách? Cần chốt và công bố lại trước khi chọn mã.")) return;
+    delete next.rosterLockedAt;
     await save(next);
   } else if (a === "draw") {
-    if (
-      s.players.length > 32 &&
-      !confirm(
-        "Vượt quy mô 32 VĐV trong điều lệ. BTC đã phê duyệt điều chỉnh quy mô?",
-      )
-    )
-      return;
-    if (
-      !confirm(
-        "Chốt trình và bốc thăm công khai? Xác nhận đã hết 24 giờ kể từ lúc công bố xếp trình, xử lý khiếu nại và đến lịch bốc thăm 17/12/2026.",
-      )
-    )
-      return;
-    await save(E.draw(s.players, Number($("cap").value)));
+    if (s.teams.length || !s.rosterLockedAt) return;
+    const code = $("seed").value.trim();
+    const seedSource = $("seedSource").value.trim();
+    if (!/^\d{1,10}$/.test(code)) throw Error("Nhập mã bốc thăm bằng chữ số.");
+    if (!seedSource) throw Error("Nhập nguồn mã bốc thăm.");
+    const result = E.draw(s.players, s.entries, Number(code), Number($("cap").value));
+    if (!confirm("Công bố kết quả bốc thăm với mã " + code + "?")) return;
+    await save({ ...result, seedSource, rosterLockedAt: s.rosterLockedAt, drawAt: new Date().toISOString() });
     tab = "teams";
     render();
   } else if (a === "undraw") {
-    if (confirm("Xóa toàn bộ đội, lịch và tỷ số?"))
-      await save({ ...E.fresh(), players: s.players, cap15: s.cap15 });
+    if (confirm("Hủy bảng, lịch và toàn bộ tỷ số? Danh sách cặp được giữ lại để chốt lại.")) {
+      const entries = s.entries.length ? s.entries : s.teams.map(({ id, players }) => ({ id, players }));
+      await save({ ...E.fresh(), players: s.players, entries, cap15: s.cap15 });
+    }
   } else if (a === "unbracket") {
     if (confirm("Xóa toàn bộ tỷ số loại trực tiếp?")) {
       next.matches = next.matches.filter((x) => x.stage === "group");
@@ -636,27 +626,35 @@ async function act(a) {
       await save(E.fresh());
   } else if (a === "demo") {
     if (!confirm("Thay dữ liệu hiện tại bằng mẫu 32 VĐV?")) return;
-    let ps = E.LEVELS.flatMap((g) =>
-      Array.from({ length: g === "B" ? 16 : 8 }, (_, i) => ({
-        id: E.id(),
-        name: `VĐV ${g}${String(i + 1).padStart(2, "0")}`,
-        level: g,
-      })),
-    );
-    let d = E.draw(ps);
+    const demo = E.fresh();
+    for (let i = 1; i <= 16; i++) setEntry(demo, [`VĐV ${i}A`, `VĐV ${i}B`]);
+    const d = E.draw(demo.players, demo.entries, 20261217);
+    d.rosterLockedAt = d.drawAt = new Date().toISOString();
+    d.seedSource = "Mã cố định của dữ liệu mẫu";
     for (let [i, m] of d.matches.entries())
       if (i % 4 !== 0)
         m.sets = [i % 2 ? [21, 12 + (i % 7)] : [14 + (i % 6), 21]];
     await save(d);
     tab = "standings";
     render();
-  } else if (a === "export") {
+  } else if (a === "verify-draw") {
+    notify(E.verifyDraw(s) ? "Khớp kết quả chia bảng và toàn bộ lịch vòng bảng." : "Kết quả hiện tại không khớp với biên bản bốc thăm.");
+  } else if (a === "export" || a === "export-audit") {
+    const audit = a === "export-audit";
+    const { players, entries, teams, matches, rosterLockedAt, drawAt, seed, seedSource, drawMethod } = s;
+    const data = audit ? {
+      players: players.map(({ id, name }) => ({ id, name })),
+      entries, rosterLockedAt, drawAt, seed, seedSource, drawMethod,
+      teams: teams.map(({ id, players, group }) => ({ id, players, group })),
+      matches: matches.filter((m) => m.stage === "group")
+        .map(({ id, stage, group, round, a, b }) => ({ id, stage, group, round, a, b })),
+    } : s;
     let url = URL.createObjectURL(
-      new Blob([JSON.stringify(s, null, 2)], { type: "application/json" }),
+      new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
     );
     let el = document.createElement("a");
     el.href = url;
-    el.download = "mamnon-tournament.json";
+    el.download = audit ? "mamnon-bien-ban-boc-tham.json" : "mamnon-tournament.json";
     el.click();
     URL.revokeObjectURL(url);
   }
@@ -673,11 +671,11 @@ document.addEventListener("click", async (e) => {
       render();
       return;
     }
-    if (!admin || !ready) return;
-    if (b.dataset.editTeam) {
-      editTeam(b.dataset.editTeam);
+    if (["verify-draw", "export-audit"].includes(b.dataset.act) && ready) {
+      await act(b.dataset.act);
       return;
     }
+    if (!admin || !ready) return;
     if (b.dataset.withdraw) {
       let undo = (s.withdrawn || []).includes(b.dataset.withdraw);
       if (
@@ -692,36 +690,30 @@ document.addEventListener("click", async (e) => {
     }
     if (b.dataset.act) await act(b.dataset.act);
     if (b.dataset.score) editScore(b.dataset.score);
-    if (b.dataset.remove && confirm("Xóa VĐV này?")) {
-      let next = copy(s);
-      next.players = next.players.filter((p) => p.id !== b.dataset.remove);
+    if (s.teams.length || s.rosterLockedAt) return;
+    if (b.dataset.removeEntry && confirm("Xóa cặp vận động viên này?")) {
+      const next = copy(s);
+      const entry = next.entries.find((x) => x.id === b.dataset.removeEntry);
+      next.entries = next.entries.filter((x) => x.id !== entry.id);
+      next.players = next.players.filter((p) => !entry.players.includes(p.id));
       await save(next);
     }
-    if (b.dataset.edit) {
-      let p = person(b.dataset.edit);
-      modal(
-        "Sửa VĐV",
-        `<label>Tên</label>
-          <input id="editName" required maxlength="100" value="${esc(p.name)}">
-          <label>Trình</label>
-          <select id="editLevel">${E.LEVELS.map((g) => `<option ${g === p.level ? "selected" : ""}>${g}</option>`).join("")}</select>`,
-        async () => {
-          let next = copy(s),
-            n = next.players.find((x) => x.id === p.id),
-            name = $("editName").value.trim();
-          if (
-            !name ||
-            next.players.some(
-              (x) =>
-                x.id !== p.id && x.name.toLowerCase() === name.toLowerCase(),
-            )
-          )
-            throw Error("Tên trống hoặc bị trùng.");
-          n.name = name;
-          n.level = $("editLevel").value;
-          await save(next);
-        },
-      );
+    if (b.dataset.removeUnpaired && confirm("Xóa VĐV chưa có cặp này?")) {
+      const next = copy(s);
+      next.players = next.players.filter((p) => p.id !== b.dataset.removeUnpaired);
+      await save(next);
+    }
+    if (b.dataset.editEntry) {
+      const entry = s.entries.find((x) => x.id === b.dataset.editEntry);
+      modal("Sửa cặp vận động viên", entry.players.map((id, i) => `
+        <label for="member-${i}">VĐV ${i + 1}</label>
+        <input id="member-${i}" required maxlength="100" value="${esc(person(id).name)}">
+      `).join(""), async () => {
+        const next = copy(s);
+        setEntry(next, entry.players.map((_, i) => $(`member-${i}`).value.trim()),
+          next.entries.find((x) => x.id === entry.id));
+        await save(next);
+      });
     }
   } catch (e) {
     notify(e.message || String(e));
