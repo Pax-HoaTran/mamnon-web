@@ -21,7 +21,7 @@
     return a;
   }
   function validateRoster(players, entries) {
-    if (entries.length < 16 || entries.length > 32) throw Error("Cần 16–32 đội.");
+    if (entries.length < 14 || entries.length > 32) throw Error("Cần 14–32 đội.");
     const members = entries.flatMap((entry) => entry.players);
     const ids = new Set(members);
     if (entries.some((entry) => entry.players.length !== 2) ||

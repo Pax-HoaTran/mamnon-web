@@ -10,7 +10,7 @@ function roster(n) {
   return { players, entries };
 }
 // Kiểm tra lịch và nhánh đấu với mọi quy mô mà engine hỗ trợ.
-for (let n = 16; n <= 32; n++) {
+for (let n = 14; n <= 32; n++) {
   const { players, entries } = roster(n);
   let s = E.draw(players, entries, 1234);
   assert.equal(s.teams.length, n);
@@ -20,6 +20,14 @@ for (let n = 16; n <= 32; n++) {
   assert.equal(new Set(s.teams.flatMap((t) => t.players)).size, 2 * n);
   let size = E.G.map((g) => s.teams.filter((t) => t.group === g).length);
   assert.ok(Math.max(...size) - Math.min(...size) <= 1);
+  if (n === 14) {
+    assert.deepEqual([...size].sort(), [3, 3, 4, 4]);
+    assert.equal(s.matches.length, 18);
+    const redraw = E.draw(s.players, s.entries, 4321);
+    assert.deepEqual(redraw.entries, entries);
+    assert.notDeepEqual(redraw.matches, s.matches);
+    assert.equal(E.verifyDraw(redraw), true);
+  }
   assert.equal(
     s.matches.length,
     size.reduce((a, b) => a + (b * (b - 1)) / 2, 0),
@@ -57,11 +65,11 @@ for (let x of [
 ])
   assert.throws(() => E.result({ ...m, sets: [x] }));
 console.log(
-  "PASS: 16–32 đội, lịch vòng tròn, tỷ số, tứ kết → chung kết và hạng ba.",
+  "PASS: 14–32 đội, lịch vòng tròn, tỷ số, tứ kết → chung kết và hạng ba.",
 );
 // Kiểm tra bỏ giải, khôi phục, xử thua và dữ liệu từ phiên bản cũ.
 const { players, entries } = roster(16);
-assert.throws(() => E.draw(players, entries.slice(1), 0), /16–32/);
+assert.throws(() => E.draw(players, entries.slice(3), 0), /14–32/);
 assert.throws(() => E.draw(players.slice(1), entries, 0), /chỉ được đăng ký một lần/);
 assert.throws(() => E.draw(players, entries, -1), /Mã bốc thăm/);
 let s = E.draw(players, entries, 0);

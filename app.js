@@ -121,7 +121,7 @@ function standings() {
         }));
       return `<div class="panel flush">
         <div class="panelhead">
-        <h3>BẢNG ${g}</h3><span class="tag ${q.complete ? "done" : ""}">${q.complete ? "Hoàn thành" : q.rows.length ? "Chưa hoàn thành" : "Chưa bốc thăm"}</span>
+        <h3>${groupLabel(g)}</h3><span class="tag ${q.complete ? "done" : ""}">${q.complete ? "Hoàn thành" : q.rows.length ? "Chưa hoàn thành" : "Chưa bốc thăm"}</span>
         </div>${
           q.rows.length
             ? `<div class="scroll">
@@ -147,6 +147,15 @@ function standings() {
         }</div>`;
     }).join("")}</div>`;
 }
+function groupLabel(g) {
+  return `Bảng ${g} · Sân ${E.G.indexOf(g) + 1}`;
+}
+function matchLabel(m) {
+  if (m.stage !== "group") return stage(m.stage) + " · " + m.id;
+  const number = s.matches.filter((x) => x.stage === "group" && x.group === m.group)
+    .findIndex((x) => x.id === m.id) + 1;
+  return `${groupLabel(m.group)} · Trận ${number} · Lượt ${m.round}`;
+}
 function matches() {
   let ms = s.matches.filter(
     (m) =>
@@ -157,7 +166,7 @@ function matches() {
   );
   return `<h2>Lịch & kết quả</h2>
     <div class="toolbar">
-    <select id="filter">${[["all", "Tất cả các vòng"], ...E.G.map((g) => [g, "Bảng " + g]), ["ko", "Loại trực tiếp"]].map(([v, l]) => `<option value="${v}" ${v === filter ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <select id="filter">${[["all", "Tất cả các vòng"], ...E.G.map((g) => [g, groupLabel(g)]), ["ko", "Loại trực tiếp"]].map(([v, l]) => `<option value="${v}" ${v === filter ? "selected" : ""}>${l}</option>`).join("")}</select>
     <select id="matchFilter">${[
       ["all", "Tất cả trạng thái"],
       ["pending", "Chưa kết thúc"],
@@ -176,7 +185,7 @@ function matches() {
           ? ms
               .map((m) => {
                 let q = r(m);
-                return `<div class="matchfoot"><span>${m.stage === "group" ? `Bảng ${m.group} · Lượt ${m.round}` : stage(m.stage) + " · " + m.id}</span><span class="tag ${q.winner ? "done" : ""}">${m.void ? "Hủy kết quả" : m.forfeit ? "Xử thua" : q.winner ? "Kết thúc" : m.sets.length ? "Đang nhập" : "Chưa đấu"}</span>${admin && m.a && m.b && !m.void ? `<button class="outline" data-score="${m.id}">Nhập điểm</button>` : ""}</div>
+                return `<div class="matchfoot"><span>${matchLabel(m)}</span><span class="tag ${q.winner ? "done" : ""}">${m.void ? "Hủy kết quả" : m.forfeit ? "Xử thua" : q.winner ? "Kết thúc" : m.sets.length ? "Đang nhập" : "Chưa đấu"}</span>${admin && m.a && m.b && !m.void ? `<button class="outline" data-score="${m.id}">Nhập điểm</button>` : ""}</div>
               <div class="match">${teamHTML(m.a)}<div class="score">${m.void ? "HỦY" : m.forfeit ? "WO" : m.sets.length ? (m.stage === "group" ? m.sets[0].join(" – ") : q.a + " – " + q.b) : "VS"}<small>${m.stage !== "group" ? m.sets.map((x) => x.join("–")).join(" / ") : q.winner ? "FT" : ""}</small>
               </div>
               <div class="right">${teamHTML(m.b)}</div>
@@ -277,7 +286,7 @@ function teams() {
       (g) =>
         `<div class="panel flush">
         <div class="panelhead">
-        <h3>BẢNG ${g}</h3>
+        <h3>${groupLabel(g)}</h3>
         </div>
         <table>
         <tbody>${
@@ -335,18 +344,20 @@ function manage() {
     </div>
     <div class="panel">
     <h3>Bốc thăm bảng và lịch vòng bảng</h3>
-    <p>Đã đăng ký <b>${s.entries.length || s.teams.length}</b> cặp. Cần ít nhất 16 cặp. Bốn bảng chênh nhau tối đa một đội.</p>
-    ${locked ? '<button class="danger" data-act="undraw">Hủy bốc thăm và toàn bộ tỷ số</button>'
-      : s.rosterLockedAt ? `<p>Công bố danh sách đã chốt rồi nhờ người chứng kiến chọn mã ngẫu nhiên trực tiếp. Ghi nguồn mã vào biên bản.</p>
+    <p>Đã đăng ký <b>${s.entries.length || s.teams.length}</b> cặp. Cần ít nhất 14 cặp. Bốn bảng chênh nhau tối đa một đội.</p>
+    ${s.rosterLockedAt ? `<p>Công bố danh sách đã chốt rồi nhờ người chứng kiến chọn mã ngẫu nhiên trực tiếp. Ghi nguồn mã vào biên bản.</p>
         <label for="seed">Mã bốc thăm (0–4.294.967.295)</label>
         <input id="seed" inputmode="numeric" maxlength="10">
+        <button class="outline" data-act="random-seed">Tạo mã ngẫu nhiên</button>
+        ${locked ? `<p>Mã lần trước: <b>${esc(s.seed)}</b>. Bốc thăm lại giữ nguyên danh sách cặp và xóa lịch, tỷ số, vòng loại trực tiếp cùng trạng thái bỏ giải sau khi xác nhận.</p>` : ""}
         <label for="seedSource">Nguồn mã bốc thăm</label>
         <input id="seedSource" maxlength="200" placeholder="Ví dụ: số do đại diện VĐV quay trực tiếp">
         <label for="cap">Điểm tối đa set 15 (BTC xác nhận trước giải)</label>
         <select id="cap">${[17, 21, 30].map((x) => `<option ${s.cap15 === x ? "selected" : ""}>${x}</option>`).join("")}</select>
-        <p><button data-act="draw">Bốc thăm & tạo lịch</button></p>
-        <button class="outline" data-act="unlock-roster">Mở lại danh sách</button>`
-      : '<button data-act="lock-roster">Chốt danh sách công khai</button>'}
+        <p><button data-act="draw">${locked ? "Bốc thăm lại" : "Bốc thăm & tạo lịch"}</button></p>
+        ${locked ? "" : '<button class="outline" data-act="unlock-roster">Mở lại danh sách</button>'}`
+      : locked ? "" : '<button data-act="lock-roster">Chốt danh sách công khai</button>'}
+    ${locked ? '<button class="danger" data-act="undraw">Hủy bốc thăm và toàn bộ tỷ số</button>' : ""}
     </div>
     <div class="panel">
     <h3>03 / Vòng loại trực tiếp</h3>
@@ -486,7 +497,7 @@ function editScore(id) {
     );
   let v = version;
   modal(
-    "Nhập tỷ số",
+    "Nhập tỷ số · " + matchLabel(m),
     `<p><b>${esc(names(team(m.a)))}</b> vs <b>${esc(names(team(m.b)))}</b>
       </p>
       <p class="sub">${m.stage === "group" ? "21 điểm, tối đa 30" : "BO3 15 điểm, tối đa " + s.cap15}. Bỏ trống các set chưa đấu. Xóa hết điểm để đặt lại trận. Xử thua hành chính không tính điểm cầu.</p>
@@ -564,15 +575,32 @@ async function act(a) {
     if (s.teams.length || !confirm("Mở lại danh sách? Cần chốt và công bố lại trước khi chọn mã.")) return;
     delete next.rosterLockedAt;
     await save(next);
+  } else if (a === "random-seed") {
+    const code = new Uint32Array(1);
+    do {
+      crypto.getRandomValues(code);
+    } while (code[0] === s.seed);
+    $("seed").value = String(code[0]);
+    $("seedSource").value = "Trình duyệt tạo ngẫu nhiên bằng Web Crypto";
+    $("seed").oninput = () => {
+      $("seedSource").value = "";
+      $("seed").oninput = null;
+    };
   } else if (a === "draw") {
-    if (s.teams.length || !s.rosterLockedAt) return;
+    if (!s.rosterLockedAt) return;
     const code = $("seed").value.trim();
     const seedSource = $("seedSource").value.trim();
     if (!/^\d{1,10}$/.test(code)) throw Error("Nhập mã bốc thăm bằng chữ số.");
     if (!seedSource) throw Error("Nhập nguồn mã bốc thăm.");
     const result = E.draw(s.players, s.entries, Number(code), Number($("cap").value));
-    if (!confirm("Công bố kết quả bốc thăm với mã " + code + "?")) return;
+    if (s.teams.length && Number(code) === s.seed)
+      throw Error("Hãy nhập mã khác để bốc thăm lại.");
+    const warning = s.teams.length
+      ? "Bốc thăm lại sẽ thay bảng, lịch và xóa toàn bộ tỷ số, vòng loại trực tiếp và trạng thái bỏ giải. Giữ nguyên danh sách đã chốt.\n"
+      : "";
+    if (!confirm(warning + "Công bố kết quả bốc thăm với mã " + code + "?")) return;
     await save({ ...result, seedSource, rosterLockedAt: s.rosterLockedAt, drawAt: new Date().toISOString() });
+    filter = matchFilter = "all";
     tab = "teams";
     render();
   } else if (a === "undraw") {
