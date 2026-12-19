@@ -80,10 +80,45 @@
     }
     return { ...fresh(), players, entries, teams, matches, cap15, seed, drawMethod: DRAW_METHOD };
   }
+  function canAddB(s) {
+    return !s.lateB && s.teams.filter(t => t.group === "B").length === 3 &&
+      s.matches.every(m => m.stage === "group");
+  }
+  // Cặp mới gặp đội được nghỉ ở từng lượt của bảng B.
+  function addB(s, at) {
+    if (!canAddB(s) || s.entries.length !== s.teams.length + 1)
+      throw Error("Chỉ bổ sung một cặp khi bảng B có 3 đội và chưa chốt vòng bảng.");
+    validateRoster(s.players, s.entries);
+    const entry = s.entries.at(-1);
+    const teams = s.teams.filter(t => t.group === "B");
+    const matches = s.matches.filter(m => m.group === "B");
+    const extra = matches.map(m => {
+      const opponent = teams.find(t => t.id !== m.a && t.id !== m.b);
+      return { id: "GB-" + m.round + "-late", stage: "group", group: "B",
+        round: m.round, a: opponent.id, b: entry.id, sets: [],
+        void: (s.withdrawn || []).includes(opponent.id) };
+    });
+    if (extra.length !== 3 || new Set(extra.map(m => m.a)).size !== 3 ||
+        new Set(extra.map(m => m.round)).size !== 3)
+      throw Error("Lịch bảng B không đủ 3 lượt hợp lệ.");
+    s.teams.push({ ...entry, name: "Đội " + s.entries.length, group: "B" });
+    s.matches = s.matches.flatMap(m => m.group === "B"
+      ? [m, extra.find(x => x.round === m.round)] : [m]);
+    s.lateB = { id: entry.id, at };
+  }
   function verifyDraw(s) {
     if (s.drawMethod !== DRAW_METHOD) return false;
     try {
-      const replay = draw(s.players, s.entries, s.seed, s.cap15);
+      const late = s.lateB && s.entries.at(-1);
+      if (late && late.id !== s.lateB.id) return false;
+      const replay = late
+        ? draw(s.players.filter(p => !late.players.includes(p.id)), s.entries.slice(0, -1), s.seed, s.cap15)
+        : draw(s.players, s.entries, s.seed, s.cap15);
+      if (late) {
+        replay.players = s.players;
+        replay.entries = s.entries;
+        addB(replay, s.lateB.at);
+      }
       const groups = (teams) => teams.map((t) => [t.id, t.group, t.players]);
       const schedule = (matches) => matches.filter((m) => m.stage === "group")
         .map((m) => [m.id, m.group, m.round, m.a, m.b]);
@@ -335,6 +370,8 @@
     draw,
     validateRoster,
     verifyDraw,
+    canAddB,
+    addB,
     result,
     rank,
     bracket,

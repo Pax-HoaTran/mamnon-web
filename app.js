@@ -270,9 +270,10 @@ function drawAudit() {
   if (!s.rosterLockedAt) return "";
   return `<div class="panel">
     <h3>Biên bản bốc thăm</h3>
-    <p>Chốt ${s.entries.length} cặp lúc ${esc(new Date(s.rosterLockedAt).toLocaleString("vi-VN"))}. Đội được đánh số theo thứ tự trong danh sách cặp.</p>
+    <p>Chốt ${s.entries.length - (s.lateB ? 1 : 0)} cặp lúc ${esc(new Date(s.rosterLockedAt).toLocaleString("vi-VN"))}. Đội được đánh số theo thứ tự trong danh sách cặp.</p>
+    ${s.lateB ? `<p>BTC bổ sung Đội ${s.entries.length} vào bảng B lúc ${esc(new Date(s.lateB.at).toLocaleString("vi-VN"))}. Đội này gặp đội nghỉ ở mỗi lượt và không tham gia bốc thăm ban đầu.</p>` : ""}
     ${s.drawAt ? `<p>Mã bốc thăm: <b>${esc(s.seed)}</b>. Nguồn mã: ${esc(s.seedSource)}.</p>
-      <p>Thuật toán: <code>${esc(s.drawMethod)}</code>. Cùng danh sách và mã sẽ tạo lại đúng bảng, lượt và cặp đấu vòng bảng.</p>
+      <p>Thuật toán: <code>${esc(s.drawMethod)}</code>. Danh sách chốt ban đầu và mã bốc thăm dùng để tạo lại lịch gốc.</p>
       <button class="outline" data-act="verify-draw">Kiểm chứng kết quả</button>`
       : '<p>Danh sách đã chốt. BTC sẽ nhập mã được chọn công khai trong buổi bốc thăm.</p>'}
     <button class="outline" data-act="export-audit">Tải biên bản JSON</button>
@@ -337,10 +338,16 @@ function manage() {
     <div class="grid">
     <div class="panel">
     <h3>Đăng ký cặp vận động viên</h3>
+    ${E.canAddB(s) ? `
+    <label for="lateB">Bổ sung cặp thứ 4 vào bảng B</label>
+    <input id="lateB" placeholder="Tên VĐV 1 / Tên VĐV 2">
+    <p>Thêm 3 trận vào các lượt có đội nghỉ. Giữ nguyên các cặp đấu và tỷ số đã có.</p>
+    <button data-act="add-b">Thêm vào bảng B</button>` : `
     <p>Mỗi dòng một cặp, phân cách hai tên bằng dấu /. Tên hiển thị được công khai.</p>
     <label for="bulk">Danh sách cặp</label>
     <textarea id="bulk" placeholder="Nguyễn Văn A / Trần Văn B&#10;Lê Văn C / Phạm Văn D" ${locked || s.rosterLockedAt ? "disabled" : ""}></textarea>
     <button data-act="add" ${locked || s.rosterLockedAt ? "disabled" : ""}>Thêm cặp</button>
+    `}
     </div>
     <div class="panel">
     <h3>Bốc thăm bảng và lịch vòng bảng</h3>
@@ -552,7 +559,16 @@ function editScore(id) {
 // Xử lý các thao tác quản lý giải từ nút bấm trên giao diện.
 async function act(a) {
   let next = copy(s);
-  if (a === "add") {
+  if (a === "add-b") {
+    if (!E.canAddB(s)) return;
+    if (!next.entries.length)
+      next.entries = next.teams.map(({ id, players }) => ({ id, players }));
+    const names = $("lateB").value.split("/").map(name => name.trim());
+    setEntry(next, names);
+    E.addB(next, new Date().toISOString());
+    if (confirm("Thêm " + names.join(" / ") + " vào bảng B và công bố 3 trận mới?"))
+      await save(next);
+  } else if (a === "add") {
     if (s.teams.length || s.rosterLockedAt) return;
     const rows = $("bulk").value.split("\n").map((row) => row.trim()).filter(Boolean);
     if (!rows.length) throw Error("Chưa nhập cặp vận động viên.");
@@ -672,7 +688,7 @@ async function act(a) {
     const { players, entries, teams, matches, rosterLockedAt, drawAt, seed, seedSource, drawMethod } = s;
     const data = audit ? {
       players: players.map(({ id, name }) => ({ id, name })),
-      entries, rosterLockedAt, drawAt, seed, seedSource, drawMethod,
+      entries, rosterLockedAt, drawAt, seed, seedSource, drawMethod, lateB: s.lateB,
       teams: teams.map(({ id, players, group }) => ({ id, players, group })),
       matches: matches.filter((m) => m.stage === "group")
         .map(({ id, stage, group, round, a, b }) => ({ id, stage, group, round, a, b })),

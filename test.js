@@ -1,5 +1,31 @@
 const assert = require("node:assert/strict"),
   E = require("./engine");
+for (const n of [14, 15]) {
+  const { players, entries } = roster(n + 1);
+  let checked = 0;
+  for (let seed = 0; seed < 100; seed++) {
+    const s = E.draw(players.slice(0, -2), entries.slice(0, -1), seed);
+    if (!E.canAddB(s)) continue;
+    checked++;
+    s.matches.find(m => m.group === "B").sets = [[21, 10]];
+    const before = structuredClone(s);
+    s.entries = entries;
+    s.players = players;
+    E.addB(s, "2026-12-19");
+    assert.deepEqual(s.teams.slice(0, -1), before.teams);
+    assert.deepEqual(s.matches.filter(m => m.b !== entries.at(-1).id), before.matches);
+    assert.equal(s.matches.length, before.matches.length + 3);
+    for (const round of [1, 2, 3]) {
+      const games = s.matches.filter(m => m.group === "B" && m.round === round);
+      assert.equal(new Set(games.flatMap(m => [m.a, m.b])).size, 4);
+    }
+    assert(E.verifyDraw(s));
+    assert(!E.canAddB(s));
+    s.matches.find(m => m.b === entries.at(-1).id).round = 4;
+    assert(!E.verifyDraw(s));
+  }
+  assert(checked > 0);
+}
 function roster(n) {
   const players = Array.from({ length: 2 * n }, (_, i) => ({
     id: "p" + i, name: "VĐV " + i,
