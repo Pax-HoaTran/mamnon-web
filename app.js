@@ -152,12 +152,12 @@ function groupLabel(g) {
 }
 function matchLabel(m) {
   if (m.stage !== "group") return stage(m.stage) + " · " + m.id;
-  const number = s.matches.filter((x) => x.stage === "group" && x.group === m.group)
+  const number = E.playingOrder(s).filter((x) => x.stage === "group" && x.group === m.group)
     .findIndex((x) => x.id === m.id) + 1;
   return `${groupLabel(m.group)} · Trận ${number} · Lượt ${m.round}`;
 }
 function matches() {
-  let ms = s.matches.filter(
+  let ms = E.playingOrder(s).filter(
     (m) =>
       (filter === "all" ||
         (filter === "ko" ? m.stage !== "group" : m.group === filter)) &&
@@ -186,7 +186,7 @@ function matches() {
               .map((m) => {
                 let q = r(m);
                 return `<div class="matchfoot"><span>${matchLabel(m)}</span><span class="tag ${q.winner ? "done" : ""}">${m.void ? "Hủy kết quả" : m.forfeit ? "Xử thua" : q.winner ? "Kết thúc" : m.sets.length ? "Đang nhập" : "Chưa đấu"}</span>${admin && m.a && m.b && !m.void ? `<button class="outline" data-score="${m.id}">Nhập điểm</button>` : ""}</div>
-              <div class="match">${teamHTML(m.a)}<div class="score">${m.void ? "HỦY" : m.forfeit ? "WO" : m.sets.length ? (m.stage === "group" ? m.sets[0].join(" – ") : q.a + " – " + q.b) : "VS"}<small>${m.stage !== "group" ? m.sets.map((x) => x.join("–")).join(" / ") : q.winner ? "FT" : ""}</small>
+              <div class="match">${m.pending ? `<strong>${m.pending}</strong>` : teamHTML(m.a)}<div class="score">${m.void ? "HỦY" : m.forfeit ? "WO" : m.sets.length ? (m.stage === "group" ? m.sets[0].join(" – ") : q.a + " – " + q.b) : "VS"}<small>${m.stage !== "group" ? m.sets.map((x) => x.join("–")).join(" / ") : q.winner ? "FT" : ""}</small>
               </div>
               <div class="right">${teamHTML(m.b)}</div>
               </div>`;
@@ -496,7 +496,8 @@ $("loginBtn").onclick = async () => {
 };
 // Kiểm tra tỷ số rồi cập nhật các cặp đấu phụ thuộc trước khi lưu.
 function editScore(id) {
-  let m = s.matches.find((x) => x.id === id);
+  let m = E.playingOrder(s).find((x) => x.id === id);
+  if (m.pending) throw Error("Cần nhập kết quả trận đầu bảng D trước.");
   if (m.void) throw Error("Trận đã bị hủy do đội bỏ giải.");
   if (m.stage === "group" && s.matches.some((x) => x.stage !== "group"))
     throw Error(
@@ -540,6 +541,13 @@ function editScore(id) {
       if (forfeit) n.forfeit = forfeit;
       else delete n.forfeit;
       E.result(n, next.cap15);
+      if (n.group === "D") {
+        const games = E.playingOrder(s).filter(x => x.group === "D");
+        if (games.length === 3 && games[0].id === id && !games.some(x => x.void) &&
+            games.slice(1).some(x => x.sets.length || x.forfeit) &&
+            r(m).winner !== r(n).winner)
+          throw Error("Hãy xóa kết quả các trận sau của bảng D trước khi đổi đội thắng trận đầu.");
+      }
       let before = next.matches.filter(
         (x) => x.stage !== "group" && (x.sets.length || x.forfeit),
       ).length;

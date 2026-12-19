@@ -80,6 +80,26 @@
     }
     return { ...fresh(), players, entries, teams, matches, cap15, seed, drawMethod: DRAW_METHOD };
   }
+  // Chỉ đổi thứ tự thi đấu, giữ mã trận và lịch bốc thăm để đối chiếu.
+  function playingOrder(s) {
+    const games = s.matches.filter(m => m.stage === "group" && m.group === "D");
+    if (games.length !== 3 || games.some(m => m.void) ||
+        s.teams.filter(t => t.group === "D").length !== 3) return s.matches;
+    const [first, second, third] = games;
+    const winner = result(first, s.cap15).winner;
+    if (!winner && games.slice(1).some(m => m.sets.length || m.forfeit)) return s.matches;
+    const resting = [second.a, second.b].find(id => id !== first.a && id !== first.b);
+    if (!resting) return s.matches;
+    const swap = winner && (third.a === winner || third.b === winner);
+    return s.matches.map(m => {
+      if (m !== second && m !== third) return m;
+      const round = m === second ? 2 : 3;
+      if (!winner) return { ...m, round, pending: round === 2 ? "Thắng trận 1" : "Thua trận 1",
+        a: null, b: resting };
+      const game = swap ? (m === second ? third : second) : m;
+      return { ...game, round };
+    });
+  }
   function canAddB(s) {
     return !s.lateB && s.teams.filter(t => t.group === "B").length === 3 &&
       s.matches.every(m => m.stage === "group");
@@ -370,6 +390,7 @@
     draw,
     validateRoster,
     verifyDraw,
+    playingOrder,
     canAddB,
     addB,
     result,

@@ -26,6 +26,29 @@ for (const n of [14, 15]) {
   }
   assert(checked > 0);
 }
+{
+  const teams = ["D1", "D2", "D3"].map(id => ({ id, group: "D" }));
+  const matches = teams.map(({ id }, i) => ({
+    id: "m" + i, stage: "group", group: "D", round: i + 1,
+    a: id, b: teams[(i + 1) % 3].id, sets: [],
+  }));
+  const s = { teams, matches };
+  assert.deepEqual(E.playingOrder(s).slice(1).map(m => [m.pending, m.b]),
+    [["Thắng trận 1", "D3"], ["Thua trận 1", "D3"]]);
+  for (const [score, order] of [[[15, 21], ["m0", "m1", "m2"]], [[21, 15], ["m0", "m2", "m1"]]]) {
+    matches[0].sets = [score];
+    assert.deepEqual(E.playingOrder(s).map(m => m.id), order);
+    assert.deepEqual(E.playingOrder(s).map(m => m.round), [1, 2, 3]);
+  }
+  matches[1].sets = [[21, 18]];
+  matches[2].sets = [[21, 19]];
+  assert.deepEqual(E.rank(s, "D").rows.map(t => [t.id, t.w, t.d]),
+    [["D1", 1, 4], ["D3", 1, -1], ["D2", 1, -3]]);
+  matches[2].sets = [[19, 21]];
+  assert.deepEqual(E.rank(s, "D").rows.map(t => t.id), ["D1", "D2", "D3"]);
+  matches[1].sets = [[18, 21]];
+  assert.deepEqual(E.rank(s, "D").rows.map(t => t.id), ["D1", "D3", "D2"]);
+}
 function roster(n) {
   const players = Array.from({ length: 2 * n }, (_, i) => ({
     id: "p" + i, name: "VĐV " + i,
