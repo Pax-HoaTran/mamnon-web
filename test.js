@@ -5,13 +5,13 @@ for (const n of [14, 15]) {
   let checked = 0;
   for (let seed = 0; seed < 100; seed++) {
     const s = E.draw(players.slice(0, -2), entries.slice(0, -1), seed);
-    if (!E.canAddB(s)) continue;
+    if (!E.canAdd(s, "B")) continue;
     checked++;
     s.matches.find(m => m.group === "B").sets = [[21, 10]];
     const before = structuredClone(s);
     s.entries = entries;
     s.players = players;
-    E.addB(s, "2026-12-19");
+    E.addLate(s, "B", "2026-12-19");
     assert.deepEqual(s.teams.slice(0, -1), before.teams);
     assert.deepEqual(s.matches.filter(m => m.b !== entries.at(-1).id), before.matches);
     assert.equal(s.matches.length, before.matches.length + 3);
@@ -20,7 +20,7 @@ for (const n of [14, 15]) {
       assert.equal(new Set(games.flatMap(m => [m.a, m.b])).size, 4);
     }
     assert(E.verifyDraw(s));
-    assert(!E.canAddB(s));
+    assert(!E.canAdd(s, "B"));
     s.matches.find(m => m.b === entries.at(-1).id).round = 4;
     assert(!E.verifyDraw(s));
   }
@@ -48,6 +48,29 @@ for (const n of [14, 15]) {
   assert.deepEqual(E.rank(s, "D").rows.map(t => t.id), ["D1", "D2", "D3"]);
   matches[1].sets = [[18, 21]];
   assert.deepEqual(E.rank(s, "D").rows.map(t => t.id), ["D1", "D3", "D2"]);
+}
+{
+  const { players, entries } = roster(16);
+  let s;
+  for (let seed = 0; seed < 100; seed++) {
+    s = E.draw(players.slice(0, 28), entries.slice(0, 14), seed);
+    if (E.canAdd(s, "B") && E.canAdd(s, "D")) break;
+  }
+  for (const group of ["B", "D"]) {
+    const i = s.entries.length;
+    const old = structuredClone(s.matches);
+    s.entries.push(entries[i]);
+    s.players.push(...players.slice(i * 2, i * 2 + 2));
+    E.addLate(s, group, new Date().toISOString());
+    assert.deepEqual(s.matches.filter(m => m.b !== entries[i].id), old);
+    assert(E.verifyDraw(s));
+  }
+  assert.equal(s.matches.length, 24);
+  assert.deepEqual(E.playingOrder(s), s.matches);
+  for (const round of [1, 2, 3]) {
+    const games = s.matches.filter(m => m.group === "D" && m.round === round);
+    assert.equal(new Set(games.flatMap(m => [m.a, m.b])).size, 4);
+  }
 }
 function roster(n) {
   const players = Array.from({ length: 2 * n }, (_, i) => ({

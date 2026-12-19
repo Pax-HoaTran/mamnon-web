@@ -267,11 +267,12 @@ function players() {
     </div>` : ""}`;
 }
 function drawAudit() {
+  const additions = ["B", "D"].filter(g => s["late" + g]);
   if (!s.rosterLockedAt) return "";
   return `<div class="panel">
     <h3>Biên bản bốc thăm</h3>
-    <p>Chốt ${s.entries.length - (s.lateB ? 1 : 0)} cặp lúc ${esc(new Date(s.rosterLockedAt).toLocaleString("vi-VN"))}. Đội được đánh số theo thứ tự trong danh sách cặp.</p>
-    ${s.lateB ? `<p>BTC bổ sung Đội ${s.entries.length} vào bảng B lúc ${esc(new Date(s.lateB.at).toLocaleString("vi-VN"))}. Đội này gặp đội nghỉ ở mỗi lượt và không tham gia bốc thăm ban đầu.</p>` : ""}
+    <p>Chốt ${s.entries.length - additions.length} cặp lúc ${esc(new Date(s.rosterLockedAt).toLocaleString("vi-VN"))}. Đội được đánh số theo thứ tự trong danh sách cặp.</p>
+    ${additions.map(g => `<p>BTC bổ sung Đội ${s.entries.findIndex(t => t.id === s["late" + g].id) + 1} vào bảng ${g} lúc ${esc(new Date(s["late" + g].at).toLocaleString("vi-VN"))}. Đội này gặp đội nghỉ ở mỗi lượt.</p>`).join("")}
     ${s.drawAt ? `<p>Mã bốc thăm: <b>${esc(s.seed)}</b>. Nguồn mã: ${esc(s.seedSource)}.</p>
       <p>Thuật toán: <code>${esc(s.drawMethod)}</code>. Danh sách chốt ban đầu và mã bốc thăm dùng để tạo lại lịch gốc.</p>
       <button class="outline" data-act="verify-draw">Kiểm chứng kết quả</button>`
@@ -338,7 +339,10 @@ function manage() {
     <div class="grid">
     <div class="panel">
     <h3>Đăng ký cặp vận động viên</h3>
-    ${E.canAddB(s) ? `
+    ${E.canAdd(s, "D") ? `<h4>Bổ sung cặp thứ 4 vào bảng D</h4>
+    <p>Thêm 3 trận, giữ nguyên các trận đã có.</p>
+    <button data-act="add-d">Thêm Minh Chiến / Trà My vào bảng D</button>` : ""}
+    ${E.canAdd(s, "B") ? `
     <label for="lateB">Bổ sung cặp thứ 4 vào bảng B</label>
     <input id="lateB" placeholder="Tên VĐV 1 / Tên VĐV 2">
     <p>Thêm 3 trận vào các lượt có đội nghỉ. Giữ nguyên các cặp đấu và tỷ số đã có.</p>
@@ -567,14 +571,15 @@ function editScore(id) {
 // Xử lý các thao tác quản lý giải từ nút bấm trên giao diện.
 async function act(a) {
   let next = copy(s);
-  if (a === "add-b") {
-    if (!E.canAddB(s)) return;
+  if (a === "add-b" || a === "add-d") {
+    const group = a === "add-d" ? "D" : "B";
+    if (!E.canAdd(s, group)) return;
     if (!next.entries.length)
       next.entries = next.teams.map(({ id, players }) => ({ id, players }));
-    const names = $("lateB").value.split("/").map(name => name.trim());
+    const names = group === "D" ? ["Minh Chiến", "Trà My"] : $("lateB").value.split("/").map(name => name.trim());
     setEntry(next, names);
-    E.addB(next, new Date().toISOString());
-    if (confirm("Thêm " + names.join(" / ") + " vào bảng B và công bố 3 trận mới?"))
+    E.addLate(next, group, new Date().toISOString());
+    if (confirm("Thêm " + names.join(" / ") + " vào bảng " + group + " và công bố 3 trận mới?"))
       await save(next);
   } else if (a === "add") {
     if (s.teams.length || s.rosterLockedAt) return;
@@ -696,7 +701,7 @@ async function act(a) {
     const { players, entries, teams, matches, rosterLockedAt, drawAt, seed, seedSource, drawMethod } = s;
     const data = audit ? {
       players: players.map(({ id, name }) => ({ id, name })),
-      entries, rosterLockedAt, drawAt, seed, seedSource, drawMethod, lateB: s.lateB,
+      entries, rosterLockedAt, drawAt, seed, seedSource, drawMethod, lateB: s.lateB, lateD: s.lateD,
       teams: teams.map(({ id, players, group }) => ({ id, players, group })),
       matches: matches.filter((m) => m.stage === "group")
         .map(({ id, stage, group, round, a, b }) => ({ id, stage, group, round, a, b })),

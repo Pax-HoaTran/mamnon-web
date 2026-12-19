@@ -100,44 +100,47 @@
       return { ...game, round };
     });
   }
-  function canAddB(s) {
-    return !s.lateB && s.teams.filter(t => t.group === "B").length === 3 &&
+  function canAdd(s, group) {
+    return ["B", "D"].includes(group) && !s["late" + group] && s.teams.filter(t => t.group === group).length === 3 &&
       s.matches.every(m => m.stage === "group");
   }
-  // Cặp mới gặp đội được nghỉ ở từng lượt của bảng B.
-  function addB(s, at) {
-    if (!canAddB(s) || s.entries.length !== s.teams.length + 1)
-      throw Error("Chỉ bổ sung một cặp khi bảng B có 3 đội và chưa chốt vòng bảng.");
+  // Cặp mới gặp đội được nghỉ ở từng lượt.
+  function addLate(s, group, at) {
+    if (!canAdd(s, group) || s.entries.length !== s.teams.length + 1)
+      throw Error("Chỉ bổ sung một cặp khi bảng có 3 đội và chưa chốt vòng bảng.");
     validateRoster(s.players, s.entries);
     const entry = s.entries.at(-1);
-    const teams = s.teams.filter(t => t.group === "B");
-    const matches = s.matches.filter(m => m.group === "B");
+    const teams = s.teams.filter(t => t.group === group);
+    const matches = s.matches.filter(m => m.group === group);
     const extra = matches.map(m => {
       const opponent = teams.find(t => t.id !== m.a && t.id !== m.b);
-      return { id: "GB-" + m.round + "-late", stage: "group", group: "B",
+      return { id: "G" + group + "-" + m.round + "-late", stage: "group", group,
         round: m.round, a: opponent.id, b: entry.id, sets: [],
         void: (s.withdrawn || []).includes(opponent.id) };
     });
     if (extra.length !== 3 || new Set(extra.map(m => m.a)).size !== 3 ||
         new Set(extra.map(m => m.round)).size !== 3)
-      throw Error("Lịch bảng B không đủ 3 lượt hợp lệ.");
-    s.teams.push({ ...entry, name: "Đội " + s.entries.length, group: "B" });
-    s.matches = s.matches.flatMap(m => m.group === "B"
+      throw Error("Lịch bảng " + group + " không đủ 3 lượt hợp lệ.");
+    s.teams.push({ ...entry, name: "Đội " + s.entries.length, group });
+    s.matches = s.matches.flatMap(m => m.group === group
       ? [m, extra.find(x => x.round === m.round)] : [m]);
-    s.lateB = { id: entry.id, at };
+    s["late" + group] = { id: entry.id, at };
   }
   function verifyDraw(s) {
     if (s.drawMethod !== DRAW_METHOD) return false;
     try {
-      const late = s.lateB && s.entries.at(-1);
-      if (late && late.id !== s.lateB.id) return false;
-      const replay = late
-        ? draw(s.players.filter(p => !late.players.includes(p.id)), s.entries.slice(0, -1), s.seed, s.cap15)
-        : draw(s.players, s.entries, s.seed, s.cap15);
-      if (late) {
-        replay.players = s.players;
-        replay.entries = s.entries;
-        addB(replay, s.lateB.at);
+      const additions = ["B", "D"].filter(g => s["late" + g]);
+      const count = s.entries.length - additions.length;
+      const entries = s.entries.slice(0, count);
+      const members = new Set(entries.flatMap(t => t.players));
+      const replay = draw(s.players.filter(p => members.has(p.id)), entries, s.seed, s.cap15);
+      validateRoster(s.players, s.entries);
+      for (const entry of s.entries.slice(count)) {
+        const group = additions.find(g => s["late" + g].id === entry.id);
+        if (!group) return false;
+        replay.entries.push(entry);
+        replay.players.push(...s.players.filter(p => entry.players.includes(p.id)));
+        addLate(replay, group, s["late" + group].at);
       }
       const groups = (teams) => teams.map((t) => [t.id, t.group, t.players]);
       const schedule = (matches) => matches.filter((m) => m.stage === "group")
@@ -391,8 +394,8 @@
     validateRoster,
     verifyDraw,
     playingOrder,
-    canAddB,
-    addB,
+    canAdd,
+    addLate,
     result,
     rank,
     bracket,
